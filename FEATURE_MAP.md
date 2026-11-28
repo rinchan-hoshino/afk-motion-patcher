@@ -1,9 +1,9 @@
-# AFK Motion Patcher 2.0.2 — Feature Map
+# AFK Motion Patcher 2.0.3 — Feature Map
 
 | Area | File(s) | Responsibility |
 | --- | --- | --- |
-| Runtime Authoring Component | `Runtime/AfkMotionPatch.cs` | `INDMFEditorOnly` authoring data: `sourceAvatar`, `actionMergeMode`, `stripAnimationEvents`, `boneRotationOffsets`, `humanoidPoseAdjustment`, `rendererPathRemaps`, `blendShapeNameRemaps`, `sourceKeyAdjustments`, `sourceBindingRules`. |
-| NDMF Build Plugin | `Editor/AfkMotionPatchPlugin.cs` | Extracts source AFK graph, retargets clips/BlendTrees, ensures active AFK states lock `trackingEyes = Animation`, guards target FX eye-tracking restore transitions with `AFK == false`, suppresses conflicting native FX `AFK` layers, ensures clean exit BlendShape resets, enables `Is Animated` on affected PhysBones, and applies surgical `PreserveExistingAction` merge or `ReplaceEntireAction`. |
+| Runtime Authoring Component | `Runtime/AfkMotionPatch.cs` | `INDMFEditorOnly` authoring data: `sourceAvatar`, `actionMergeMode`, `stripAnimationEvents`, `lockEyesDuringAfk`, `mutedFxLayersDuringAfk`, `boneRotationOffsets`, `humanoidPoseAdjustment`, `rendererPathRemaps`, `blendShapeNameRemaps`, `sourceKeyAdjustments`, `sourceBindingRules`. |
+| NDMF Build Plugin | `Editor/AfkMotionPatchPlugin.cs` | Extracts source AFK graph, retargets clips/BlendTrees, optionally locks `trackingEyes = Animation` and guards target FX `Tracking` restores when `lockEyesDuringAfk` is enabled, strips `AFK == true` entries on exact-matched `mutedFxLayersDuringAfk` FX layers, ensures clean exit BlendShape resets, enables `Is Animated` on affected PhysBones, and applies surgical `PreserveExistingAction` merge or `ReplaceEntireAction`. |
 | Source Graph Extractor | `Editor/AfkMotionSourceGraph.cs` | Resolves `VRCAvatarDescriptor` Action Controller, discovers unique outer `AFK`-true entry root, builds preview step route, and reports clips with `AnimationEvent`s. |
 | Curve & Bone Retargeting | `Editor/AfkMotionPatchEditorUtil.cs` | Clones source motions (with safe AnimationEvent stripping/retention), remaps paths/BlendShapes/bindings, applies `BoneRotationOffset`, invokes Humanoid baking & RootQ continuity, and restores exit BlendShapes. |
 | Humanoid Contact & RootQ Baker | `Editor/AfkMotionHumanoidBaker.cs` | Ensures `RootQ` unit continuity and hemisphere alignment, and bakes contact-weighted 2-bone arm IK hand clearance and leg posture directly into Humanoid muscle curves via `HumanPoseHandler`. |

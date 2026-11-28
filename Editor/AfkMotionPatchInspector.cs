@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using nadena.dev.ndmf.localization;
 using UnityEditor;
+using UnityEditor.Animations;
 using static THE_cattail.AfkMotionPatcher.AfkMotionPatchLocalization;
 using UnityEditor.IMGUI.Controls;
 using UnityEditorInternal;
@@ -18,6 +19,8 @@ namespace THE_cattail.AfkMotionPatcher
         private SerializedProperty _sourceAvatar;
         private SerializedProperty _actionMergeMode;
         private SerializedProperty _stripAnimationEvents;
+        private SerializedProperty _lockEyesDuringAfk;
+        private SerializedProperty _mutedFxLayersDuringAfk;
         private SerializedProperty _boneRotationOffsets;
         private SerializedProperty _humanoidPoseAdjustment;
         private SerializedProperty _rendererPathRemaps;
@@ -55,6 +58,8 @@ namespace THE_cattail.AfkMotionPatcher
             _sourceAvatar = serializedObject.FindProperty(nameof(AfkMotionPatch.sourceAvatar));
             _actionMergeMode = serializedObject.FindProperty(nameof(AfkMotionPatch.actionMergeMode));
             _stripAnimationEvents = serializedObject.FindProperty(nameof(AfkMotionPatch.stripAnimationEvents));
+            _lockEyesDuringAfk = serializedObject.FindProperty(nameof(AfkMotionPatch.lockEyesDuringAfk));
+            _mutedFxLayersDuringAfk = serializedObject.FindProperty(nameof(AfkMotionPatch.mutedFxLayersDuringAfk));
             _boneRotationOffsets = serializedObject.FindProperty(nameof(AfkMotionPatch.boneRotationOffsets));
             _humanoidPoseAdjustment = serializedObject.FindProperty(nameof(AfkMotionPatch.humanoidPoseAdjustment));
             _rendererPathRemaps = serializedObject.FindProperty(nameof(AfkMotionPatch.rendererPathRemaps));
@@ -224,9 +229,122 @@ namespace THE_cattail.AfkMotionPatcher
                     DrawGroupDescription(modeDescription);
 
                     EditorGUILayout.PropertyField(_stripAnimationEvents, new GUIContent(T("Strip Animation Events")));
+
+                    EditorGUILayout.Space(4f);
+                    EditorGUILayout.PropertyField(_lockEyesDuringAfk, new GUIContent(T("Lock Eye Tracking During AFK")));
+                    DrawGroupDescription(T("Locks eye tracking to Animation during AFK and guards target FX eye-tracking restore transitions with AFK == false."));
+
+                    EditorGUILayout.Space(4f);
+                    DrawMutedFxLayersField();
                 }
             }
             EditorGUILayout.EndFoldoutHeaderGroup();
+        }
+
+        private void DrawMutedFxLayersField()
+        {
+            EditorGUILayout.LabelField(T("Muted FX Layers During AFK"), EditorStyles.boldLabel);
+            DrawGroupDescription(T("Strips AFK == true entry transitions on exact-matched target FX layers (useful when the avatar has a built-in FX AFK prop/expression layer)."));
+
+            var removeIndex = -1;
+            for (var i = 0; i < _mutedFxLayersDuringAfk.arraySize; i++)
+            {
+                var element = _mutedFxLayersDuringAfk.GetArrayElementAtIndex(i);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    element.stringValue = EditorGUILayout.TextField(element.stringValue);
+                    if (GUILayout.Button("×", EditorStyles.miniButton, GUILayout.Width(22f)))
+                    {
+                        removeIndex = i;
+                    }
+                }
+            }
+
+            if (removeIndex >= 0)
+            {
+                _mutedFxLayersDuringAfk.DeleteArrayElementAtIndex(removeIndex);
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button(T("+ Add FX Layer..."), EditorStyles.miniButton))
+                {
+                    ShowMutedFxLayerMenu();
+                }
+
+                if (GUILayout.Button(T("+ Manual"), EditorStyles.miniButton, GUILayout.Width(76f)))
+                {
+                    AddElement(_mutedFxLayersDuringAfk, element => element.stringValue = string.Empty);
+                }
+            }
+        }
+
+        private void ShowMutedFxLayerMenu()
+        {
+            var menu = new GenericMenu();
+            var fxLayerNames = GetTargetFxLayerNames();
+            var existing = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < _mutedFxLayersDuringAfk.arraySize; i++)
+            {
+                var val = _mutedFxLayersDuringAfk.GetArrayElementAtIndex(i).stringValue;
+                if (!string.IsNullOrEmpty(val)) existing.Add(val);
+            }
+
+            if (fxLayerNames.Count == 0)
+            {
+                menu.AddDisabledItem(new GUIContent(T("No FX Controller found on Avatar")));
+            }
+            else
+            {
+                foreach (var layerName in fxLayerNames)
+                {
+                    var captured = layerName;
+                    var alreadyAdded = existing.Contains(captured);
+                    if (alreadyAdded)
+                    {
+                        menu.AddDisabledItem(new GUIContent(captured), true);
+                    }
+                    else
+                    {
+                        menu.AddItem(new GUIContent(captured), false, () => AddMutedFxLayerName(captured));
+                    }
+                }
+            }
+
+            menu.AddSeparator(string.Empty);
+            menu.AddItem(new GUIContent(T("Add Manual Entry")), false, () => AddMutedFxLayerName(string.Empty));
+            menu.ShowAsContext();
+        }
+
+        private void AddMutedFxLayerName(string layerName)
+        {
+            serializedObject.Update();
+            AddElement(_mutedFxLayersDuringAfk, element => element.stringValue = layerName ?? string.Empty);
+            serializedObject.ApplyModifiedProperties();
+            AfkMotionPreviewWindow.NotifyPatchChanged((AfkMotionPatch)target);
+        }
+
+        private List<string> GetTargetFxLayerNames()
+        {
+            var result = new List<string>();
+            var patch = (AfkMotionPatch)target;
+            var descriptor = patch ? patch.GetComponentInParent<VRCAvatarDescriptor>(true) : null;
+            if (!descriptor || descriptor.baseAnimationLayers == null) return result;
+
+            foreach (var layer in descriptor.baseAnimationLayers)
+            {
+                if (layer.type != VRCAvatarDescriptor.AnimLayerType.FX || layer.isDefault) continue;
+                if (!(layer.animatorController is UnityEditor.Animations.AnimatorController fxController)) continue;
+                foreach (var fxLayer in fxController.layers)
+                {
+                    if (!string.IsNullOrEmpty(fxLayer.name) && !result.Contains(fxLayer.name))
+                    {
+                        result.Add(fxLayer.name);
+                    }
+                }
+            }
+
+            return result;
         }
 
         private void DrawAutoMatchAndTuningSection(AfkMotionPatch patch)

@@ -129,6 +129,12 @@ namespace THE_cattail.AfkMotionPatcher
         [Tooltip("Safely strip AnimationEvents from source AFK clips during build and preview.")]
         public bool stripAnimationEvents = true;
 
+        [Tooltip("Lock eye tracking to Animation during AFK and guard target FX eye-tracking restore transitions with AFK == false (recommended for closed-eye sleep motions).")]
+        public bool lockEyesDuringAfk = false;
+
+        [Tooltip("Exact names of target FX Animator layers whose AFK == true entry transitions should be stripped during build.")]
+        public List<string> mutedFxLayersDuringAfk = new List<string>();
+
         [HideInInspector]
         public List<SourceStateMotion> sourceStateMotions = new List<SourceStateMotion>();
 

@@ -39,31 +39,127 @@ namespace THE_cattail.AfkMotionPatcher
         protected override void Execute(nadena.dev.ndmf.BuildContext context)
         {
             var avatarRoot = context.AvatarRootObject;
-            if (!AfkMotionPatchEditorUtil.TryGetActivePatch(avatarRoot, out var patch)) return;
+            if (avatarRoot == null) return;
+
+            var activePatches = avatarRoot.GetComponentsInChildren<AfkMotionPatch>(true)
+                .Where(p => p != null && p.enabled && p.gameObject.activeInHierarchy)
+                .OrderBy(p => AnimationUtility.CalculateTransformPath(p.transform, avatarRoot.transform), StringComparer.Ordinal)
+                .ToArray();
+            if (activePatches.Length == 0) return;
+
+            if (activePatches.Length > 1)
+            {
+                ReportSourceError(activePatches[0], $"[AfkMotionPatch] Multiple active AFK Motion Patch components were found under avatar={avatarRoot.name}. Keep exactly one enabled component.");
+                return;
+            }
+
+            var patch = activePatches[0];
+            var controllerContext = context.Extension<AnimatorServicesContext>().ControllerContext;
+            if (!controllerContext.Controllers.TryGetValue(
+                    VRCAvatarDescriptor.AnimLayerType.Action, out var actionSlot) || actionSlot == null)
+            {
+                ReportSourceError(patch, $"[AfkMotionPatch] VRChat Action layer slot is unavailable for avatar={avatarRoot.name}.");
+                return;
+            }
+
+            if (!ApplySinglePatch(avatarRoot, patch, controllerContext, actionSlot,
+                    out var lockedActionEyeStates, out var strippedExistingAfkTransitions,
+                    out var selectedStateCount, out var appendedLayerCount, out var retargetedClipCount,
+                    out var copiedSourceCurves, out var appendedMappedCurves,
+                    out var enabledPhysBoneCount, out var resetBlendShapeCurveCount,
+                    out var sourceControllerName))
+            {
+                return;
+            }
+
+            Debug.Log($"[AfkMotionPatch] Applied Action AFK graph via NDMF "
+                + $"avatar={avatarRoot.name}, mode={patch.actionMergeMode}, sourceController={sourceControllerName}, "
+                + $"totalLayers={actionSlot.Layers.Count()}, appendedLayers={appendedLayerCount}, "
+                + $"strippedOldAfkTransitions={strippedExistingAfkTransitions}, states={selectedStateCount}, "
+                + $"lockEyesDuringAfk={patch.lockEyesDuringAfk}, lockedActionEyeStates={lockedActionEyeStates}, "
+                + $"clips={retargetedClipCount}, copiedSourceCurves={copiedSourceCurves}, "
+                + $"appendedMappedCurves={appendedMappedCurves}, enabledPhysBones={enabledPhysBoneCount}, "
+                + $"resetBlendShapeCurves={resetBlendShapeCurveCount}", patch);
+
+            var mutedFxLayers = new HashSet<string>(StringComparer.Ordinal);
+            if (patch.mutedFxLayersDuringAfk != null)
+            {
+                foreach (var layerName in patch.mutedFxLayersDuringAfk)
+                {
+                    if (!string.IsNullOrWhiteSpace(layerName))
+                        mutedFxLayers.Add(layerName);
+                }
+            }
+
+            if ((patch.lockEyesDuringAfk || mutedFxLayers.Count > 0)
+                && controllerContext.Controllers.TryGetValue(
+                    VRCAvatarDescriptor.AnimLayerType.FX, out var fxSlot) && fxSlot != null)
+            {
+                GuardFxControllerForAfk(
+                    fxSlot,
+                    patch.lockEyesDuringAfk,
+                    mutedFxLayers,
+                    out var guardedFxEyeTrackingTransitions,
+                    out var strippedFxAfkTransitions);
+
+                Debug.Log($"[AfkMotionPatch] Applied FX AFK guard via NDMF "
+                    + $"avatar={avatarRoot.name}, lockEyesDuringAfk={patch.lockEyesDuringAfk}, "
+                    + $"mutedFxLayers=[{string.Join(", ", mutedFxLayers)}], "
+                    + $"guardedFxEyeTrackingTransitions={guardedFxEyeTrackingTransitions}, "
+                    + $"strippedFxAfkTransitions={strippedFxAfkTransitions}", patch);
+            }
+        }
+
+        private static bool ApplySinglePatch(
+            GameObject avatarRoot,
+            AfkMotionPatch patch,
+            VirtualControllerContext controllerContext,
+            VirtualAnimatorController actionSlot,
+            out int lockedActionEyeStates,
+            out int strippedExistingAfkTransitions,
+            out int selectedStateCount,
+            out int appendedLayerCount,
+            out int retargetedClipCount,
+            out int copiedSourceCurves,
+            out int appendedMappedCurves,
+            out int enabledPhysBoneCount,
+            out int resetBlendShapeCurveCount,
+            out string sourceControllerName)
+        {
+            lockedActionEyeStates = 0;
+            strippedExistingAfkTransitions = 0;
+            selectedStateCount = 0;
+            appendedLayerCount = 0;
+            retargetedClipCount = 0;
+            copiedSourceCurves = 0;
+            appendedMappedCurves = 0;
+            enabledPhysBoneCount = 0;
+            resetBlendShapeCurveCount = 0;
+            sourceControllerName = string.Empty;
 
             if (!AfkMotionSourceGraph.TryExtract(patch, out var sourceGraph, out var graphError))
             {
                 ReportSourceError(patch, $"[AfkMotionPatch] Could not extract the source AFK graph for avatar={avatarRoot.name}: {graphError}");
-                return;
+                return false;
             }
             if (!sourceGraph.ValidateStateMotions(patch, out var motionError))
             {
                 ReportSourceError(patch, $"[AfkMotionPatch] Invalid source state Motion configuration for avatar={avatarRoot.name}: {motionError}");
-                return;
+                return false;
             }
             if (!sourceGraph.EffectiveSourceClips(patch).Any())
             {
                 ReportSourceError(patch, $"[AfkMotionPatch] The extracted source AFK graph has no AnimationClip Motion for avatar={avatarRoot.name}.");
-                return;
+                return false;
             }
 
-            var controllerContext = context.Extension<AnimatorServicesContext>().ControllerContext;
+            sourceControllerName = sourceGraph.Controller.name;
             var generatedController = controllerContext.CloneContext.Clone(
                 sourceGraph.Controller, VRCAvatarDescriptor.AnimLayerType.Action);
             if (generatedController == null)
             {
                 ReportSourceError(patch, $"[AfkMotionPatch] Could not clone Source Action Controller {sourceGraph.Controller.name}.");
-                return;
+                return false;
             }
 
             var layerGraphs = sourceGraph.Layers.ToDictionary(layer => layer.LayerIndex);
@@ -75,12 +171,10 @@ namespace THE_cattail.AfkMotionPatcher
             if (keptLayers.Count != sourceGraph.Layers.Count)
             {
                 ReportSourceError(patch, $"[AfkMotionPatch] Source AFK layer clone mismatch for avatar={avatarRoot.name}: expected={sourceGraph.Layers.Count}, actual={keptLayers.Count}.");
-                return;
+                return false;
             }
 
             var privateMotions = new Dictionary<Motion, VirtualMotion>();
-            var selectedStateCount = 0;
-            var lockedActionEyeStates = 0;
             foreach (var layer in keptLayers)
             {
                 var layerIndex = layer.OriginalPhysicalLayerIndex.Value;
@@ -110,16 +204,17 @@ namespace THE_cattail.AfkMotionPatcher
                         catch (Exception exception)
                         {
                             ReportSourceError(patch, $"[AfkMotionPatch] Could not privately clone source Motion on {sourceGraph.GetStatePath(sourceState)}: {exception.Message}");
-                            return;
+                            return false;
                         }
                         if (!TryRestoreCrossPlayableLayerControls(sourceState.behaviours, virtualState.Behaviours,
                                 out var stateBehaviours, out var behaviourError))
                         {
                             ReportSourceError(patch, $"[AfkMotionPatch] Could not preserve source state behaviours on {sourceGraph.GetStatePath(sourceState)}: {behaviourError}");
-                            return;
+                            return false;
                         }
                         virtualState.Behaviours = stateBehaviours;
-                        if (EnsureAfkStateLocksEyeTracking(virtualState, layerGraph.PreExitStates.Contains(sourceState)))
+                        if (patch.lockEyesDuringAfk
+                            && EnsureAfkStateLocksEyeTracking(virtualState, layerGraph.PreExitStates.Contains(sourceState)))
                         {
                             lockedActionEyeStates++;
                         }
@@ -134,7 +229,7 @@ namespace THE_cattail.AfkMotionPatcher
                                 out var stateMachineBehaviours, out var behaviourError))
                         {
                             ReportSourceError(patch, $"[AfkMotionPatch] Could not preserve source state-machine behaviours on {sourceStateMachine.name}: {behaviourError}");
-                            return;
+                            return false;
                         }
                         virtualStateMachine.Behaviours = stateMachineBehaviours;
                     }
@@ -161,9 +256,6 @@ namespace THE_cattail.AfkMotionPatcher
 
             var retargetedMotions = new HashSet<VirtualMotion>();
             var animatedTransformPaths = new HashSet<string>(StringComparer.Ordinal);
-            var retargetedClipCount = 0;
-            var copiedSourceCurves = 0;
-            var appendedMappedCurves = 0;
             foreach (var layer in keptLayers)
             {
                 foreach (var state in EnumerateStates(layer.StateMachine))
@@ -178,20 +270,14 @@ namespace THE_cattail.AfkMotionPatcher
                 }
             }
 
-            var enabledPhysBoneCount = AfkMotionPatchEditorUtil.EnableAnimationOnAffectedPhysBones(
+            enabledPhysBoneCount = AfkMotionPatchEditorUtil.EnableAnimationOnAffectedPhysBones(
                 avatarRoot, animatedTransformPaths);
 
-            var resetBlendShapeCurveCount = AfkMotionPatchEditorUtil.EnsureExitClipsResetBlendShapes(
+            resetBlendShapeCurveCount = AfkMotionPatchEditorUtil.EnsureExitClipsResetBlendShapes(
                 retargetedMotions.OfType<VirtualClip>(), avatarRoot);
 
-            if (!controllerContext.Controllers.TryGetValue(
-                    VRCAvatarDescriptor.AnimLayerType.Action, out var actionSlot) || actionSlot == null)
-            {
-                ReportSourceError(patch, $"[AfkMotionPatch] VRChat Action layer slot is unavailable for avatar={avatarRoot.name}.");
-                return;
-            }
+            appendedLayerCount = keptLayers.Count;
 
-            var strippedExistingAfkTransitions = 0;
             if (patch.actionMergeMode == AfkMotionPatch.ActionMergeMode.PreserveExistingAction
                 && actionSlot.Layers != null && actionSlot.Layers.Any())
             {
@@ -242,23 +328,7 @@ namespace THE_cattail.AfkMotionPatcher
                 actionSlot.Layers = generatedController.Layers;
             }
 
-            var guardedFxEyeTrackingTransitions = 0;
-            var strippedFxAfkTransitions = 0;
-            if (controllerContext.Controllers.TryGetValue(
-                    VRCAvatarDescriptor.AnimLayerType.FX, out var fxSlot) && fxSlot != null)
-            {
-                GuardFxControllerForAfk(fxSlot, out guardedFxEyeTrackingTransitions, out strippedFxAfkTransitions);
-            }
-
-            Debug.Log($"[AfkMotionPatch] Applied Action AFK graph via NDMF "
-                + $"avatar={avatarRoot.name}, mode={patch.actionMergeMode}, sourceController={sourceGraph.Controller.name}, "
-                + $"totalLayers={actionSlot.Layers.Count()}, appendedLayers={keptLayers.Count}, "
-                + $"strippedOldAfkTransitions={strippedExistingAfkTransitions}, states={selectedStateCount}, "
-                + $"lockedActionEyeStates={lockedActionEyeStates}, guardedFxEyeTrackingTransitions={guardedFxEyeTrackingTransitions}, "
-                + $"strippedFxAfkTransitions={strippedFxAfkTransitions}, "
-                + $"clips={retargetedClipCount}, copiedSourceCurves={copiedSourceCurves}, "
-                + $"appendedMappedCurves={appendedMappedCurves}, enabledPhysBones={enabledPhysBoneCount}, "
-                + $"resetBlendShapeCurves={resetBlendShapeCurveCount}", patch);
+            return true;
         }
 
         private static bool EnsureAfkStateLocksEyeTracking(VirtualState state, bool isPreExitState)
@@ -325,6 +395,8 @@ namespace THE_cattail.AfkMotionPatcher
 
         internal static void GuardFxControllerForAfk(
             VirtualAnimatorController fxController,
+            bool lockEyesDuringAfk,
+            IEnumerable<string> mutedFxLayers,
             out int guardedEyeTrackingTransitions,
             out int strippedFxAfkTransitions)
         {
@@ -332,18 +404,30 @@ namespace THE_cattail.AfkMotionPatcher
             strippedFxAfkTransitions = 0;
             if (fxController == null || fxController.Layers == null) return;
 
+            var mutedLayerSet = new HashSet<string>(StringComparer.Ordinal);
+            if (mutedFxLayers != null)
+            {
+                foreach (var layerName in mutedFxLayers)
+                {
+                    if (!string.IsNullOrWhiteSpace(layerName))
+                        mutedLayerSet.Add(layerName);
+                }
+            }
+
+            if (!lockEyesDuringAfk && mutedLayerSet.Count == 0) return;
+
             foreach (var layer in fxController.Layers)
             {
                 if (layer?.StateMachine == null) continue;
 
-                // Suppress conflicting native FX AFK layers (e.g. Salt_FX's "AFK" layer driving
-                // props or native AFK facial expressions) while keeping helpful AFK-pausing layers
-                // such as "Blink Control" or "Kemono_Tail_Sway" intact.
-                if (IsDedicatedFxAfkLayer(layer.Name))
+                if (mutedLayerSet.Count > 0
+                    && !string.IsNullOrEmpty(layer.Name)
+                    && mutedLayerSet.Contains(layer.Name))
                 {
                     strippedFxAfkTransitions += StripAfkEntryTransitions(layer.StateMachine);
-                    continue;
                 }
+
+                if (!lockEyesDuringAfk) continue;
 
                 var eyeTrackingRestoreStates = EnumerateStates(layer.StateMachine)
                     .Where(HasEyeTrackingRestoreBehaviour)
@@ -370,13 +454,6 @@ namespace THE_cattail.AfkMotionPatcher
                     fxController.Parameters = parameters.ToImmutable();
                 }
             }
-        }
-
-        private static bool IsDedicatedFxAfkLayer(string layerName)
-        {
-            if (string.IsNullOrEmpty(layerName)) return false;
-            var tokens = layerName.Split(new[] { ' ', '_', '-', '/', '.', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
-            return tokens.Any(t => string.Equals(t, AfkMotionSourceGraph.AfkParameterName, StringComparison.OrdinalIgnoreCase));
         }
 
         private static bool HasEyeTrackingRestoreBehaviour(VirtualState state)

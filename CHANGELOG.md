@@ -2,6 +2,15 @@
 
 All notable changes to **AFK Motion Patcher** are documented in this file.
 
+## [2.0.3] - 2026-11-28
+
+### Changed
+- **Explicit, Zero-Touch-by-Default Eye Tracking & FX Layer Controls**:
+  - Added `lockEyesDuringAfk` (`bool`, default `false`) on `AfkMotionPatch`. By default, the plugin leaves `PreExitStates` eye-tracking controls and target FX eye-tracking restore transitions untouched. When explicitly enabled (for closed-eye sleep motions), it locks active AFK Action states to `trackingEyes = Animation` and guards target FX `trackingEyes = Tracking` incoming transitions with `AFK == false`.
+  - Added `mutedFxLayersDuringAfk` (`List<string>`, default empty) on `AfkMotionPatch` and removed fuzzy `"AFK"` layer-name matching. By default, no target FX layer is modified; when layer names are explicitly specified, only exact `Ordinal` matches have their `AFK == true` entry transitions stripped.
+  - Added Inspector controls in **1. Source & Action Merge** with an automatic target FX layer picker dropdown, manual entry/editing, and full 5-language localization.
+  - Enforces the single active component contract during NDMF build: disabled components are ignored, and multiple active `AfkMotionPatch` components on the same avatar report an error and leave target Action/FX controllers untouched.
+
 ## [2.0.2] - 2026-11-28
 
 ### Fixed

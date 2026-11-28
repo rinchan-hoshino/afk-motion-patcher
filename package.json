@@ -1,7 +1,7 @@
 {
   "name": "com.the-cattail.afk-motion-patcher",
   "displayName": "AFK Motion Patcher",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "unity": "2022.3",
   "description": "Port another VRChat avatar's AFK pose (Intro / Loop / Outro) onto your avatar non-destructively via NDMF without breaking GoGoLoco or existing Action layers.",
   "author": {
@@ -9,7 +9,7 @@
     "email": "THE_cattail@k-neco.com",
     "url": "https://github.com/rinchan-hoshino/afk-motion-patcher"
   },
-  "url": "https://github.com/rinchan-hoshino/afk-motion-patcher/releases/download/v2.0.2/com.the-cattail.afk-motion-patcher-2.0.2.zip",
+  "url": "https://github.com/rinchan-hoshino/afk-motion-patcher/releases/download/v2.0.3/com.the-cattail.afk-motion-patcher-2.0.3.zip",
   "repo": "https://vpm.k-neco.com/index.json",
   "documentationUrl": "https://github.com/rinchan-hoshino/afk-motion-patcher#readme",
   "changelogUrl": "https://github.com/rinchan-hoshino/afk-motion-patcher/blob/main/CHANGELOG.md",
