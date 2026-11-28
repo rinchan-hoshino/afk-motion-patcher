@@ -10,6 +10,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using VRC.SDKBase;
 
 [assembly: ExportsPlugin(typeof(THE_cattail.AfkMotionPatcher.AfkMotionPatchPlugin))]
 
@@ -79,6 +80,7 @@ namespace THE_cattail.AfkMotionPatcher
 
             var privateMotions = new Dictionary<Motion, VirtualMotion>();
             var selectedStateCount = 0;
+            var lockedActionEyeStates = 0;
             foreach (var layer in keptLayers)
             {
                 var layerIndex = layer.OriginalPhysicalLayerIndex.Value;
@@ -117,6 +119,10 @@ namespace THE_cattail.AfkMotionPatcher
                             return;
                         }
                         virtualState.Behaviours = stateBehaviours;
+                        if (EnsureAfkStateLocksEyeTracking(virtualState, layerGraph.PreExitStates.Contains(sourceState)))
+                        {
+                            lockedActionEyeStates++;
+                        }
                     }
                 }
                 foreach (var sourceStateMachine in layerGraph.StateMachines)
@@ -236,13 +242,211 @@ namespace THE_cattail.AfkMotionPatcher
                 actionSlot.Layers = generatedController.Layers;
             }
 
+            var guardedFxEyeTrackingTransitions = 0;
+            var strippedFxAfkTransitions = 0;
+            if (controllerContext.Controllers.TryGetValue(
+                    VRCAvatarDescriptor.AnimLayerType.FX, out var fxSlot) && fxSlot != null)
+            {
+                GuardFxControllerForAfk(fxSlot, out guardedFxEyeTrackingTransitions, out strippedFxAfkTransitions);
+            }
+
             Debug.Log($"[AfkMotionPatch] Applied Action AFK graph via NDMF "
                 + $"avatar={avatarRoot.name}, mode={patch.actionMergeMode}, sourceController={sourceGraph.Controller.name}, "
                 + $"totalLayers={actionSlot.Layers.Count()}, appendedLayers={keptLayers.Count}, "
                 + $"strippedOldAfkTransitions={strippedExistingAfkTransitions}, states={selectedStateCount}, "
+                + $"lockedActionEyeStates={lockedActionEyeStates}, guardedFxEyeTrackingTransitions={guardedFxEyeTrackingTransitions}, "
+                + $"strippedFxAfkTransitions={strippedFxAfkTransitions}, "
                 + $"clips={retargetedClipCount}, copiedSourceCurves={copiedSourceCurves}, "
                 + $"appendedMappedCurves={appendedMappedCurves}, enabledPhysBones={enabledPhysBoneCount}, "
                 + $"resetBlendShapeCurves={resetBlendShapeCurveCount}", patch);
+        }
+
+        private static bool EnsureAfkStateLocksEyeTracking(VirtualState state, bool isPreExitState)
+        {
+            if (state == null) return false;
+            var behaviours = state.Behaviours ?? ImmutableList<StateMachineBehaviour>.Empty;
+
+            // Leave explicit eye-tracking restore states (e.g. "Restore Tracking AFK") untouched.
+            if (behaviours.OfType<VRCAnimatorTrackingControl>()
+                .Any(c => c && c.trackingEyes == VRC_AnimatorTrackingControl.TrackingType.Tracking))
+            {
+                return false;
+            }
+
+            // For post-exit states (after AFK == false), only lock eye tracking when the state
+            // still animates BlendShapes (e.g. AFK_Outro). Neutral blend-out states stay untouched.
+            if (!isPreExitState && !HasBlendShapeCurves(state.Motion))
+            {
+                return false;
+            }
+
+            // Already explicitly locked to Animation.
+            if (behaviours.OfType<VRCAnimatorTrackingControl>()
+                .Any(c => c && c.trackingEyes == VRC_AnimatorTrackingControl.TrackingType.Animation))
+            {
+                return false;
+            }
+
+            var existingNoChange = behaviours.OfType<VRCAnimatorTrackingControl>()
+                .FirstOrDefault(c => c && c.trackingEyes == VRC_AnimatorTrackingControl.TrackingType.NoChange);
+            if (existingNoChange != null)
+            {
+                existingNoChange.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.Animation;
+                return true;
+            }
+
+            var trackingControl = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            trackingControl.name = "AfkMotionPatch_LockEyeTracking";
+            trackingControl.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.Animation;
+            state.Behaviours = behaviours.Add(trackingControl);
+            return true;
+        }
+
+        private static bool HasBlendShapeCurves(VirtualMotion motion)
+        {
+            return HasBlendShapeCurves(motion, new HashSet<VirtualMotion>());
+        }
+
+        private static bool HasBlendShapeCurves(VirtualMotion motion, HashSet<VirtualMotion> visited)
+        {
+            if (motion == null || !visited.Add(motion)) return false;
+            switch (motion)
+            {
+                case VirtualClip clip:
+                    return clip.GetFloatCurveBindings().Any(b =>
+                        b.type == typeof(SkinnedMeshRenderer)
+                        && b.propertyName.StartsWith("blendShape.", StringComparison.Ordinal));
+                case VirtualBlendTree tree:
+                    return tree.Children.Any(c => HasBlendShapeCurves(c.Motion, visited));
+                default:
+                    return false;
+            }
+        }
+
+        internal static void GuardFxControllerForAfk(
+            VirtualAnimatorController fxController,
+            out int guardedEyeTrackingTransitions,
+            out int strippedFxAfkTransitions)
+        {
+            guardedEyeTrackingTransitions = 0;
+            strippedFxAfkTransitions = 0;
+            if (fxController == null || fxController.Layers == null) return;
+
+            foreach (var layer in fxController.Layers)
+            {
+                if (layer?.StateMachine == null) continue;
+
+                // Suppress conflicting native FX AFK layers (e.g. Salt_FX's "AFK" layer driving
+                // props or native AFK facial expressions) while keeping helpful AFK-pausing layers
+                // such as "Blink Control" or "Kemono_Tail_Sway" intact.
+                if (IsDedicatedFxAfkLayer(layer.Name))
+                {
+                    strippedFxAfkTransitions += StripAfkEntryTransitions(layer.StateMachine);
+                    continue;
+                }
+
+                var eyeTrackingRestoreStates = EnumerateStates(layer.StateMachine)
+                    .Where(HasEyeTrackingRestoreBehaviour)
+                    .ToHashSet();
+                if (eyeTrackingRestoreStates.Count == 0) continue;
+
+                guardedEyeTrackingTransitions += InjectAfkFalseOnTransitionsToStates(
+                    layer.StateMachine, eyeTrackingRestoreStates);
+            }
+
+            if (guardedEyeTrackingTransitions > 0)
+            {
+                var parameters = fxController.Parameters != null
+                    ? fxController.Parameters.ToBuilder()
+                    : ImmutableDictionary.CreateBuilder<string, AnimatorControllerParameter>();
+                if (!parameters.ContainsKey(AfkMotionSourceGraph.AfkParameterName))
+                {
+                    parameters[AfkMotionSourceGraph.AfkParameterName] = new AnimatorControllerParameter
+                    {
+                        name = AfkMotionSourceGraph.AfkParameterName,
+                        type = AnimatorControllerParameterType.Bool,
+                        defaultBool = false
+                    };
+                    fxController.Parameters = parameters.ToImmutable();
+                }
+            }
+        }
+
+        private static bool IsDedicatedFxAfkLayer(string layerName)
+        {
+            if (string.IsNullOrEmpty(layerName)) return false;
+            var tokens = layerName.Split(new[] { ' ', '_', '-', '/', '.', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
+            return tokens.Any(t => string.Equals(t, AfkMotionSourceGraph.AfkParameterName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool HasEyeTrackingRestoreBehaviour(VirtualState state)
+        {
+            if (state?.Behaviours == null) return false;
+            return state.Behaviours.OfType<VRCAnimatorTrackingControl>()
+                .Any(c => c && c.trackingEyes == VRC_AnimatorTrackingControl.TrackingType.Tracking);
+        }
+
+        private static int InjectAfkFalseOnTransitionsToStates(
+            VirtualStateMachine stateMachine, HashSet<VirtualState> targetStates)
+        {
+            if (stateMachine == null) return 0;
+            var guarded = 0;
+
+            foreach (var transition in stateMachine.AnyStateTransitions)
+            {
+                if (TryInjectAfkFalseCondition(transition, targetStates)) guarded++;
+            }
+            foreach (var transition in stateMachine.EntryTransitions)
+            {
+                if (TryInjectAfkFalseCondition(transition, targetStates)) guarded++;
+            }
+            foreach (var child in stateMachine.States)
+            {
+                var state = child.State;
+                if (state == null) continue;
+                foreach (var transition in state.Transitions)
+                {
+                    if (TryInjectAfkFalseCondition(transition, targetStates)) guarded++;
+                }
+            }
+            if (stateMachine.StateMachineTransitions != null)
+            {
+                foreach (var pair in stateMachine.StateMachineTransitions)
+                {
+                    foreach (var transition in pair.Value)
+                    {
+                        if (TryInjectAfkFalseCondition(transition, targetStates)) guarded++;
+                    }
+                }
+            }
+            foreach (var childMachine in stateMachine.StateMachines)
+            {
+                if (childMachine.StateMachine != null)
+                    guarded += InjectAfkFalseOnTransitionsToStates(childMachine.StateMachine, targetStates);
+            }
+
+            return guarded;
+        }
+
+        private static bool TryInjectAfkFalseCondition(
+            VirtualTransitionBase transition, HashSet<VirtualState> targetStates)
+        {
+            if (transition == null || transition.DestinationState == null) return false;
+            if (!targetStates.Contains(transition.DestinationState)) return false;
+
+            var conditions = transition.Conditions ?? ImmutableList<AnimatorCondition>.Empty;
+            if (conditions.Any(c => string.Equals(c.parameter, AfkMotionSourceGraph.AfkParameterName, StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            transition.Conditions = conditions.Add(new AnimatorCondition
+            {
+                mode = AnimatorConditionMode.IfNot,
+                parameter = AfkMotionSourceGraph.AfkParameterName,
+                threshold = 0f
+            });
+            return true;
         }
 
         private static string EnsureUniqueLayerName(string baseName, HashSet<string> usedNames)

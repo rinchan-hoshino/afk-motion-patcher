@@ -2,6 +2,14 @@
 
 All notable changes to **AFK Motion Patcher** are documented in this file.
 
+## [2.0.2] - 2026-11-28
+
+### Fixed
+- **AFK Eye-Tracking & Blink Clipping Prevention (Action + FX)**:
+  - Automatically ensures all active AFK Action states (`Prepare AFK`, `AFK_Intro`, `AFK`, `AFK_Outro`) lock `VRCAnimatorTrackingControl.trackingEyes = Animation` while leaving exit restore states (`Restore Tracking AFK`) intact.
+  - Automatically inspects the target avatar's `FX` controller during NDMF build: adds the `AFK` (`Bool`) parameter if missing and injects `AFK == false` onto incoming transitions (including `AnyState` transitions) targeting any FX state that resets `trackingEyes` to `Tracking` (such as `Blink Control -> BlinkPlay` / `Blink` on avatars like Lime, Chiffon, and Salt), eliminating EyeLook blink clipping during AFK.
+  - Automatically strips `AFK == true` entry transitions on conflicting native FX `AFK` layers (e.g. Salt's built-in fish-cushion FX AFK layer) while preserving beneficial AFK-pausing FX layers (such as tail sway stop or blink lock).
+
 ## [2.0.1] - 2026-11-20
 
 ### Added

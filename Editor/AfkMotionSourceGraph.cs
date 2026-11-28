@@ -20,6 +20,7 @@ namespace THE_cattail.AfkMotionPatcher
             public AnimatorState NeutralState;
             public AnimatorState AfkEntryState;
             public readonly HashSet<AnimatorState> States = new HashSet<AnimatorState>();
+            public readonly HashSet<AnimatorState> PreExitStates = new HashSet<AnimatorState>();
             public readonly List<AnimatorState> OrderedStates = new List<AnimatorState>();
             public readonly Dictionary<AnimatorState, string> StatePaths = new Dictionary<AnimatorState, string>();
             public readonly HashSet<AnimatorStateMachine> StateMachines = new HashSet<AnimatorStateMachine>();
@@ -468,6 +469,7 @@ namespace THE_cattail.AfkMotionPatcher
                 if (!item.State || !visited.Add(item)) continue;
                 contextMasks.TryGetValue(item.State, out var contextMask);
                 contextMasks[item.State] = contextMask | (item.PostExit ? 2 : 1);
+                if (!item.PostExit) layerGraph.PreExitStates.Add(item.State);
                 if (layerGraph.States.Add(item.State)) layerGraph.OrderedStates.Add(item.State);
 
                 foreach (var record in GetOutgoingTransitions(item.State, topology))

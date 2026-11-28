@@ -7,7 +7,7 @@
 1. **[Add the VPM repository to VCC / ALCOM](vcc://vpm/addRepo?url=https%3A%2F%2Fvpm.k-neco.com%2Findex.json)** (or add `https://vpm.k-neco.com/index.json` manually under **Settings → Packages → Add Repository**).
 2. Open **Manage Project** on your avatar project and add **AFK Motion Patcher**.
 
-You can also import `AFK-Motion-Patcher-2.0.1.unitypackage` directly from [BOOTH](https://the-cattail.booth.pm/items/8783972) or [GitHub Releases](https://github.com/rinchan-hoshino/afk-motion-patcher/releases).
+You can also import `AFK-Motion-Patcher-2.0.2.unitypackage` directly from [BOOTH](https://the-cattail.booth.pm/items/8783972) or [GitHub Releases](https://github.com/rinchan-hoshino/afk-motion-patcher/releases).
 
 ## What It Solves
 

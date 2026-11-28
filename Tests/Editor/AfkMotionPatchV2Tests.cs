@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using VRC.SDKBase;
 
 namespace THE_cattail.AfkMotionPatcher.Tests
 {
@@ -480,6 +481,182 @@ namespace THE_cattail.AfkMotionPatcher.Tests
             Assert.That(resetCurve.Evaluate(0f), Is.EqualTo(0f).Within(0.001f));
         }
 
+        [Test]
+        public void EyeTrackingProtection_LocksAfkStates_GuardsFxBlinkPlay_AndSuppressesNativeFxAfkLayer()
+        {
+            // Build Source Avatar with Prepare AFK -> AFK_Intro -> AFK -> AFK_Outro -> BlendOut AFK -> Restore Tracking AFK
+            var sourceAvatar = Track(new GameObject("SourceChocolat"));
+            var sourceDesc = sourceAvatar.AddComponent<VRCAvatarDescriptor>();
+
+            var sleepClip = Track(new AnimationClip { name = "SleepExpr" });
+            AnimationUtility.SetEditorCurve(sleepClip,
+                EditorCurveBinding.FloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.eye_nagomi"),
+                AnimationCurve.Constant(0f, 1f, 100f));
+            var standClip = Track(new AnimationClip { name = "Stand" });
+            AnimationUtility.SetEditorCurve(standClip,
+                EditorCurveBinding.FloatCurve(string.Empty, typeof(Animator), "RootQ.w"),
+                AnimationCurve.Constant(0f, 0f, 1f));
+
+            var sourceController = Track(new AnimatorController { name = "SourceChocolatAction" });
+            sourceController.AddParameter("AFK", AnimatorControllerParameterType.Bool);
+            var sm = new AnimatorStateMachine { name = "Action" };
+            sourceController.AddLayer(new AnimatorControllerLayer { name = "Action", stateMachine = sm, defaultWeight = 0f });
+
+            var wait = sm.AddState("WaitForActionOrAFK");
+            var prepare = sm.AddState("Prepare AFK");
+            var intro = sm.AddState("AFK_Intro");
+            var loop = sm.AddState("AFK");
+            var outro = sm.AddState("AFK_Outro");
+            var blendOut = sm.AddState("BlendOut AFK");
+            var restore = sm.AddState("Restore Tracking AFK");
+            sm.defaultState = wait;
+
+            prepare.motion = standClip;
+            intro.motion = sleepClip;
+            loop.motion = sleepClip;
+            outro.motion = sleepClip;
+            blendOut.motion = standClip;
+            restore.motion = standClip;
+
+            var prepareTc = prepare.AddStateMachineBehaviour<VRCAnimatorTrackingControl>();
+            prepareTc.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.Animation;
+            var restoreTc = restore.AddStateMachineBehaviour<VRCAnimatorTrackingControl>();
+            restoreTc.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.Tracking;
+
+            var tEnter = wait.AddTransition(prepare);
+            tEnter.hasExitTime = false;
+            tEnter.AddCondition(AnimatorConditionMode.If, 0f, "AFK");
+            var tToIntro = prepare.AddTransition(intro);
+            tToIntro.hasExitTime = true;
+            var tToLoop = intro.AddTransition(loop);
+            tToLoop.hasExitTime = true;
+            var tToOutro = loop.AddTransition(outro);
+            tToOutro.hasExitTime = false;
+            tToOutro.AddCondition(AnimatorConditionMode.IfNot, 0f, "AFK");
+            var tToBlendOut = outro.AddTransition(blendOut);
+            tToBlendOut.hasExitTime = true;
+            var tToRestore = blendOut.AddTransition(restore);
+            tToRestore.hasExitTime = true;
+            restore.AddExitTransition().hasExitTime = true;
+
+            AssignActionController(sourceDesc, sourceController);
+
+            // Build Target Avatar with Lime/Salt-style FX controller:
+            // 1. Blink Control with AnyState -> BlinkPlay (trackingEyes=Tracking, no AFK condition, no AFK param initially)
+            // 2. Native "AFK" FX layer with Idle -> NativeAfkProp (AFK == true)
+            // 3. Tail Sway FX layer with Sway -> TailStop (AFK == true) -- must be preserved!
+            var targetAvatar = Track(new GameObject("TargetLimeSalt"));
+            var targetDesc = targetAvatar.AddComponent<VRCAvatarDescriptor>();
+            var targetAction = Track(new AnimatorController { name = "TargetAction" });
+            targetAction.AddLayer(new AnimatorControllerLayer { name = "Action", stateMachine = new AnimatorStateMachine { name = "Action" }, defaultWeight = 1f });
+
+            var targetFx = Track(new AnimatorController { name = "TargetFX" });
+            targetFx.AddParameter("BlinkLock", AnimatorControllerParameterType.Bool);
+            targetFx.AddParameter("GestureLeft", AnimatorControllerParameterType.Int);
+            targetFx.AddParameter("GestureRight", AnimatorControllerParameterType.Int);
+
+            var blinkSm = new AnimatorStateMachine { name = "Blink Control" };
+            targetFx.AddLayer(new AnimatorControllerLayer { name = "Blink Control", stateMachine = blinkSm, defaultWeight = 1f });
+            var blinkPlay = blinkSm.AddState("BlinkPlay");
+            var blinkLock = blinkSm.AddState("BlinkLock");
+            blinkSm.defaultState = blinkPlay;
+            var blinkPlayTc = blinkPlay.AddStateMachineBehaviour<VRCAnimatorTrackingControl>();
+            blinkPlayTc.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.Tracking;
+            var blinkLockTc = blinkLock.AddStateMachineBehaviour<VRCAnimatorTrackingControl>();
+            blinkLockTc.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.Animation;
+
+            var anyToBlinkPlay = blinkSm.AddAnyStateTransition(blinkPlay);
+            anyToBlinkPlay.AddCondition(AnimatorConditionMode.IfNot, 0f, "BlinkLock");
+            anyToBlinkPlay.AddCondition(AnimatorConditionMode.Equals, 0f, "GestureLeft");
+            anyToBlinkPlay.AddCondition(AnimatorConditionMode.Equals, 0f, "GestureRight");
+
+            var lockToBlinkPlay = blinkLock.AddTransition(blinkPlay);
+            lockToBlinkPlay.AddCondition(AnimatorConditionMode.IfNot, 0f, "BlinkLock");
+
+            var fxAfkSm = new AnimatorStateMachine { name = "AFK" };
+            targetFx.AddLayer(new AnimatorControllerLayer { name = "AFK", stateMachine = fxAfkSm, defaultWeight = 1f });
+            var fxAfkIdle = fxAfkSm.AddState("Idle");
+            var fxAfkProp = fxAfkSm.AddState("FishCushion_On");
+            fxAfkSm.defaultState = fxAfkIdle;
+            var fxAfkEnter = fxAfkIdle.AddTransition(fxAfkProp);
+            fxAfkEnter.AddCondition(AnimatorConditionMode.If, 0f, "AFK");
+
+            var tailSm = new AnimatorStateMachine { name = "Kemono_Tail_Sway" };
+            targetFx.AddLayer(new AnimatorControllerLayer { name = "Kemono_Tail_Sway", stateMachine = tailSm, defaultWeight = 1f });
+            var tailSway = tailSm.AddState("TailSway");
+            var tailStop = tailSm.AddState("TailStop");
+            tailSm.defaultState = tailSway;
+            var tailPauseOnAfk = tailSway.AddTransition(tailStop);
+            tailPauseOnAfk.AddCondition(AnimatorConditionMode.If, 0f, "AFK");
+
+            AssignActionAndFxControllers(targetDesc, targetAction, targetFx);
+
+            var patch = targetAvatar.AddComponent<AfkMotionPatch>();
+            patch.sourceAvatar = sourceAvatar;
+
+            var prevIgnore = UnityEngine.TestTools.LogAssert.ignoreFailingMessages;
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            try
+            {
+                using (new OverrideTemporaryDirectoryScope(null))
+                {
+                    AvatarProcessor.ProcessAvatar(targetAvatar);
+                }
+            }
+            finally
+            {
+                UnityEngine.TestTools.LogAssert.ignoreFailingMessages = prevIgnore;
+            }
+
+            // 1. Verify Action AFK states lock eye tracking to Animation, while Restore Tracking AFK stays Tracking
+            var resultAction = targetDesc.baseAnimationLayers
+                .First(l => l.type == VRCAvatarDescriptor.AnimLayerType.Action)
+                .animatorController as AnimatorController;
+            Assert.That(resultAction, Is.Not.Null);
+            var afkLayer = resultAction.layers.Last();
+            var statesByName = afkLayer.stateMachine.states.Select(s => s.state).ToDictionary(s => s.name);
+
+            foreach (var lockedName in new[] { "Prepare AFK", "AFK_Intro", "AFK", "AFK_Outro" })
+            {
+                Assert.That(statesByName.ContainsKey(lockedName), Is.True, $"Missing state {lockedName}");
+                var hasAnimLock = statesByName[lockedName].behaviours.OfType<VRCAnimatorTrackingControl>()
+                    .Any(c => c.trackingEyes == VRC_AnimatorTrackingControl.TrackingType.Animation);
+                Assert.That(hasAnimLock, Is.True, $"Action state '{lockedName}' must lock trackingEyes=Animation.");
+            }
+            var restoreHasTracking = statesByName["Restore Tracking AFK"].behaviours.OfType<VRCAnimatorTrackingControl>()
+                .Any(c => c.trackingEyes == VRC_AnimatorTrackingControl.TrackingType.Tracking);
+            Assert.That(restoreHasTracking, Is.True, "Restore Tracking AFK must keep trackingEyes=Tracking.");
+
+            // 2. Verify FX controller declares AFK Bool parameter & gates BlinkPlay transitions with AFK == false
+            var resultFx = targetDesc.baseAnimationLayers
+                .First(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX)
+                .animatorController as AnimatorController;
+            Assert.That(resultFx, Is.Not.Null);
+            Assert.That(resultFx.parameters.Any(p => p.name == "AFK" && p.type == AnimatorControllerParameterType.Bool), Is.True);
+
+            var resBlinkLayer = resultFx.layers.First(l => l.name == "Blink Control");
+            var resAnyToBlink = resBlinkLayer.stateMachine.anyStateTransitions
+                .First(t => t.destinationState != null && t.destinationState.name == "BlinkPlay");
+            Assert.That(resAnyToBlink.conditions.Any(c => c.parameter == "AFK" && c.mode == AnimatorConditionMode.IfNot), Is.True,
+                "FX AnyState -> BlinkPlay must be gated with AFK == false.");
+
+            var resBlinkLock = resBlinkLayer.stateMachine.states.Select(s => s.state).First(s => s.name == "BlinkLock");
+            var resLockToBlink = resBlinkLock.transitions.First(t => t.destinationState != null && t.destinationState.name == "BlinkPlay");
+            Assert.That(resLockToBlink.conditions.Any(c => c.parameter == "AFK" && c.mode == AnimatorConditionMode.IfNot), Is.True,
+                "FX BlinkLock -> BlinkPlay must be gated with AFK == false.");
+
+            // 3. Verify native FX "AFK" layer entry transition is stripped, while Kemono_Tail_Sway AFK pause is preserved
+            var resFxAfkLayer = resultFx.layers.First(l => l.name == "AFK");
+            var resFxAfkIdle = resFxAfkLayer.stateMachine.states.Select(s => s.state).First(s => s.name == "Idle");
+            Assert.That(resFxAfkIdle.transitions.Any(t => t.conditions.Any(c => c.parameter == "AFK" && c.mode == AnimatorConditionMode.If)), Is.False,
+                "Native FX AFK layer entry transition must be stripped to prevent prop/expression conflict.");
+
+            var resTailLayer = resultFx.layers.First(l => l.name == "Kemono_Tail_Sway");
+            var resTailSway = resTailLayer.stateMachine.states.Select(s => s.state).First(s => s.name == "TailSway");
+            Assert.That(resTailSway.transitions.Any(t => t.conditions.Any(c => c.parameter == "AFK" && c.mode == AnimatorConditionMode.If)), Is.True,
+                "Non-AFK FX layers that pause during AFK (like Kemono_Tail_Sway) must remain intact.");
+        }
+
         private static void SetRootQCurves(AnimationClip clip, float[] times, Quaternion[] quats)
         {
             var cx = new AnimationCurve();
@@ -545,6 +722,12 @@ namespace THE_cattail.AfkMotionPatcher.Tests
 
         private static void AssignActionController(VRCAvatarDescriptor desc, RuntimeAnimatorController controller)
         {
+            AssignActionAndFxControllers(desc, controller, null);
+        }
+
+        private static void AssignActionAndFxControllers(
+            VRCAvatarDescriptor desc, RuntimeAnimatorController actionController, RuntimeAnimatorController fxController)
+        {
             if (!desc.GetComponent<Animator>()) desc.gameObject.AddComponent<Animator>();
             desc.customizeAnimationLayers = true;
             desc.baseAnimationLayers = new[]
@@ -552,8 +735,8 @@ namespace THE_cattail.AfkMotionPatcher.Tests
                 new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Base, isDefault = true },
                 new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Additive, isDefault = true },
                 new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Gesture, isDefault = true },
-                new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Action, isDefault = false, animatorController = controller },
-                new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.FX, isDefault = true }
+                new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Action, isDefault = actionController == null, animatorController = actionController },
+                new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.FX, isDefault = fxController == null, animatorController = fxController }
             };
             desc.specialAnimationLayers = new[]
             {
