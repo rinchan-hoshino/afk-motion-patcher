@@ -11,6 +11,7 @@
   },
   "url": "https://github.com/rinchan-hoshino/afk-motion-patcher/releases/download/v2.0.3/com.the-cattail.afk-motion-patcher-2.0.3.zip",
   "repo": "https://vpm.k-neco.com/index.json",
+  "iconUrl": "https://vpm.k-neco.com/icons/afk-motion-patcher.png",
   "documentationUrl": "https://github.com/rinchan-hoshino/afk-motion-patcher#readme",
   "changelogUrl": "https://github.com/rinchan-hoshino/afk-motion-patcher/blob/main/CHANGELOG.md",
   "license": "MIT",

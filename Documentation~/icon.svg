@@ -1,0 +1,22 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <!-- Unity Pro / VCC Dark Slate Tool Badge -->
+  <polygon points="44,16 468,16 496,44 496,468 468,496 44,496 16,468 16,44" fill="#131824" stroke="#2A364F" stroke-width="8" />
+  <!-- Subtle Unity timeline grid lines -->
+  <g stroke="#1E273B" stroke-width="4">
+    <line x1="64" y1="148" x2="448" y2="148" />
+    <line x1="64" y1="256" x2="448" y2="256" />
+    <line x1="64" y1="364" x2="448" y2="364" />
+    <line x1="168" y1="64" x2="168" y2="448" />
+    <line x1="344" y1="64" x2="344" y2="448" />
+  </g>
+  <!-- Sleeping AFK Crescent Moon (luminous periwinkle-indigo) -->
+  <path d="M 308 106 C 216 112 146 188 152 280 C 158 372 238 436 330 422 C 362 417 390 403 412 383 C 350 392 290 352 278 288 C 266 224 304 160 364 140 C 346 118 328 108 308 106 Z" fill="#818CF8" />
+  <!-- Non-destructive NDMF Bezier Motion Curve (Intro -> Loop -> Outro) -->
+  <path d="M 96 356 C 164 356 184 212 256 212 C 328 212 348 308 416 224" fill="none" stroke="#38BDF8" stroke-width="18" stroke-linecap="round" />
+  <!-- 3 Unity Animation Keyframe Diamonds -->
+  <polygon points="96,330 122,356 96,382 70,356" fill="#131824" stroke="#38BDF8" stroke-width="10" />
+  <polygon points="256,182 286,212 256,242 226,212" fill="#FBBF24" />
+  <polygon points="416,198 442,224 416,250 390,224" fill="#131824" stroke="#38BDF8" stroke-width="10" />
+  <!-- Crisp Zzz sleep spark -->
+  <polygon points="366,104 414,104 382,140 418,140 418,156 362,156 394,120 366,120" fill="#FDE68A" />
+</svg>
