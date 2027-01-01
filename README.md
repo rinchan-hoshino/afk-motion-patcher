@@ -1,6 +1,6 @@
 # AFK Motion Patcher
 
-**AFK Motion Patcher** is a non-destructive [NDMF](https://ndmf.nadena.dev/) editor tool for porting another VRChat avatar's AFK pose (`Intro → Loop → Outro`) onto your avatar — while keeping your existing Action layers (GoGoLoco, dances, sitting poses, and emotes) intact.
+**AFK Motion Patcher** is a non-destructive [NDMF](https://ndmf.nadena.dev/) editor tool for porting another VRChat avatar's AFK pose (`Intro → Loop → Outro`) onto your avatar — while keeping your existing Action layers, dances, sitting poses, and emotes intact.
 
 ## Installation
 
@@ -11,7 +11,7 @@ You can also import `AFK-Motion-Patcher-2.0.3.unitypackage` directly from [BOOTH
 
 ## What It Solves
 
-- **Keeps GoGoLoco & custom Action layers working**: Replaces only the old AFK branch on your avatar's Action controller while leaving GoGoLoco, dances, and poses untouched (an optional full Action replacement mode is also included).
+- **Keeps custom Action layers working**: Replaces only the old AFK branch on your avatar's Action controller while leaving your existing Action layers, dances, and poses untouched (an optional full Action replacement mode is also included).
 - **One-click ear, tail & expression matching**: Automatically pairs matching ear/tail bone chains and sleep BlendShapes between the source and target avatars, and calculates initial rest-pose angle differences so ears and tails don't twist out of shape.
 - **Sleeve clearance & pose sliders**: Fine-tune ear/tail **Pitch / Yaw / Roll (`-90° ~ +90°`)**, expression strength, leg tuck, and **hand-to-cheek clearance** so wide or puffy sleeves don't clip through your avatar's face while sleeping.
 - **Live side-by-side preview**: Scrub or play `Intro`, `Loop`, and `Outro` with synchronized **Source** and **Result** cameras right inside Unity. Slider tweaks update on the same frame.
