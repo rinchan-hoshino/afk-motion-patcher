@@ -1,101 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <defs>
-    <linearGradient id="bg" x1="0.1" y1="0" x2="0.9" y2="1">
-      <stop offset="0" stop-color="#7a6bff"/>
-      <stop offset="0.45" stop-color="#4b3fd6"/>
-      <stop offset="1" stop-color="#1e1a66"/>
-    </linearGradient>
-    <radialGradient id="bgGlow" cx="0.28" cy="0.18" r="0.7">
-      <stop offset="0" stop-color="#c7d2fe" stop-opacity="0.55"/>
-      <stop offset="0.5" stop-color="#a5b4fc" stop-opacity="0.12"/>
-      <stop offset="1" stop-color="#a5b4fc" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="bgDeep" cx="0.85" cy="0.95" r="0.6">
-      <stop offset="0" stop-color="#0b0a33" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#0b0a33" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rimHi" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.55"/>
-      <stop offset="0.35" stop-color="#fff" stop-opacity="0.08"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0.02"/>
-    </linearGradient>
-    <linearGradient id="moon" x1="0.15" y1="0.1" x2="0.8" y2="0.95">
-      <stop offset="0" stop-color="#fffdf6"/>
-      <stop offset="0.5" stop-color="#ffefc4"/>
-      <stop offset="1" stop-color="#ffc35e"/>
-    </linearGradient>
-    <radialGradient id="moonShade" cx="0.72" cy="0.3" r="0.6">
-      <stop offset="0.55" stop-color="#b08cff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#8b6cf0" stop-opacity="0.18"/>
-    </radialGradient>
-    <linearGradient id="ribbonBack" gradientUnits="userSpaceOnUse" x1="150" y1="0" x2="880" y2="0">
-      <stop offset="0" stop-color="#3fb6d8"/>
-      <stop offset="1" stop-color="#9a6be0"/>
-    </linearGradient>
-    <linearGradient id="ribbon" gradientUnits="userSpaceOnUse" x1="150" y1="0" x2="880" y2="0">
-      <stop offset="0" stop-color="#67e8f9"/>
-      <stop offset="0.55" stop-color="#a5f3fc"/>
-      <stop offset="1" stop-color="#f5d0fe"/>
-    </linearGradient>
-    <filter id="soft" x="-25%" y="-25%" width="150%" height="160%">
-      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#120d4a" flood-opacity="0.55"/>
-    </filter>
-    <filter id="softS" x="-25%" y="-25%" width="150%" height="160%">
-      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#120d4a" flood-opacity="0.5"/>
-    </filter>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
-    <mask id="crescent">
-      <rect width="1024" height="1024" fill="#fff"/>
-      <circle cx="592" cy="404" r="196" fill="#000"/>
-    </mask>
-  </defs>
-
-  <rect x="64" y="64" width="896" height="896" rx="212" fill="url(#bg)"/>
-  <rect x="64" y="64" width="896" height="896" rx="212" fill="url(#bgGlow)"/>
-  <rect x="64" y="64" width="896" height="896" rx="212" fill="url(#bgDeep)"/>
-  <rect x="70" y="70" width="884" height="884" rx="206" fill="none" stroke="url(#rimHi)" stroke-width="6"/>
-
-  <!-- background stars -->
-  <g fill="#e0e7ff">
-    <path d="M256 232 C260.16 253.84 260.16 253.84 282 258 C260.16 262.16 260.16 262.16 256 284 C251.84 262.16 251.84 262.16 230 258 C251.84 253.84 251.84 253.84 256 232 Z" opacity="0.85"/>
-    <path d="M800 742 C802.88 757.12 802.88 757.12 818 760 C802.88 762.88 802.88 762.88 800 778 C797.12 762.88 797.12 762.88 782 760 C797.12 757.12 797.12 757.12 800 742 Z" opacity="0.6"/>
-    <circle cx="214" cy="420" r="7" opacity="0.6"/>
-    <circle cx="830" cy="560" r="6" opacity="0.5"/>
-    <circle cx="700" cy="176" r="5" opacity="0.55"/>
-  </g>
-
-  <!-- motion loop: back half (behind the moon) -->
-  <path d="M141.7 624.1 A372 132 -14 0 1 859.6 445.1" fill="none" stroke="url(#ribbonBack)" stroke-width="30" stroke-linecap="round" opacity="0.9"/>
-
-  <!-- crescent moon -->
-  <g filter="url(#soft)">
-    <g mask="url(#crescent)">
-      <circle cx="476" cy="500" r="238" fill="url(#moon)"/>
-      <circle cx="476" cy="500" r="238" fill="url(#moonShade)"/>
-    </g>
-  </g>
-  <!-- moon limb highlight -->
-  <g mask="url(#crescent)">
-    <circle cx="476" cy="500" r="224" fill="none" stroke="#fff" stroke-opacity="0.75" stroke-width="7" stroke-dasharray="360 2000" stroke-dashoffset="-560"/>
-  </g>
-  <!-- sleeping eye on the moon -->
-  <path d="M332 560 Q 368 596 404 560" fill="none" stroke="#7c5ce0" stroke-width="16" stroke-linecap="round"/>
-  <ellipse cx="318" cy="610" rx="26" ry="14" fill="#ff9fc4" opacity="0.6"/>
-
-  <!-- motion loop: front portions (Intro -> ... -> Outro) -->
-  <g filter="url(#softS)">
-    <path d="M207.4 690.0 A372 132 -14 0 1 142.1 619.3" fill="none" stroke="url(#ribbon)" stroke-width="30" stroke-linecap="round"/>
-    <path d="M857.0 441.1 A372 132 -14 0 1 573.5 666.0" fill="none" stroke="url(#ribbon)" stroke-width="38" stroke-linecap="butt"/>
-    <path d="M492.8 689.3 L559.6 617.9 Q556.2 671.0 587.4 714.0 Z" fill="#f5d0fe" stroke="#f5d0fe" stroke-width="6" stroke-linejoin="round"/>
-  </g>
-  <circle cx="207.4" cy="690.0" r="26" fill="#67e8f9" stroke="#fff" stroke-width="10"/>
-  <path d="M181.3 679.4 A372 132 -14 0 1 143.0 638.0" fill="none" stroke="#fff" stroke-opacity="0.75" stroke-width="7" stroke-linecap="round" transform="translate(0 -7)"/>
-
-  <!-- zZ -->
-  <g fill="none" stroke="#fffaf0" stroke-linecap="round" stroke-linejoin="round" filter="url(#softS)">
-    <path d="M700 210 H 768 L 700 282 H 768" stroke-width="22"/>
-    <path d="M800 300 H 838 L 800 340 H 838" stroke-width="15"/>
-  </g>
+<svg
+  width="64"
+  height="64"
+  viewBox="0 0 64 64"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <path
+    d="M 23.73 5.25 A 28 28 0 1 0 58.75 40.27 A 26 26 0 0 1 23.73 5.25 Z"
+    fill="#DB2777"
+  />
+  <!-- Balanced Bauhaus crescent (R28/R26, 23px belly) + 5-cell cross star on 45-deg symmetry axis (5x 4x4px cells, single 4-connected seam-free path) -->
+  <path
+    d="M 14 42 H 18 V 38 H 22 V 42 H 26 V 46 H 22 V 50 H 18 V 46 H 14 Z"
+    fill="#FFFFFF"
+  />
 </svg>
